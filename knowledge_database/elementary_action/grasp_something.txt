@@ -1,0 +1,9 @@
+move_cost('gripper', '[something]', offset) + perpendicular_cost(get_binormal(get_point_clouds("gripper")), get_plane(get_point_clouds('[something]'))) + parallel_cost(get_axis(get_point_clouds("gripper")), Geometry.Vector(approach)) + gripper_close_cost()
+
+## 1. Set offset = -0.05 * approach to ensure proper pre-grasp / grasp alignment.
+## 2. Choose approach from the observation:
+##    - top-down: (0, 0, -1)
+##    - left-to-right: (0, 1, 0)
+##    - right-to-left: (0, -1, 0)
+##    - back-to-front: (1, 0, 0)
+## 3. Include gripper_close_cost() to trigger closing after reaching the target pose.
