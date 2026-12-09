@@ -1,0 +1,31 @@
+{
+  "simulator": "MuJoCo 3.2.6 / RoboSuite 1.5.1 (UR5e)",
+  "tasks": {
+    "lid": {
+      "success": true,
+      "stages": 6,
+      "evidence": {
+        "xy_error_m": 0.004,
+        "height_error_m": 0.0039,
+        "upright": 1.0
+      }
+    },
+    "basket": {
+      "success": true,
+      "stages": 6,
+      "evidence": {
+        "xy_error_m": 0.0006,
+        "object_height_m": 0.8244
+      }
+    },
+    "pour": {
+      "success": true,
+      "stages": 6,
+      "evidence": {
+        "particles_in_bowl": 9,
+        "particle_count": 9,
+        "particle_model": "rigid MuJoCo particles"
+      }
+    }
+  }
+}
