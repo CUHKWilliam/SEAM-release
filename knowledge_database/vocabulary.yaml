@@ -1,0 +1,29 @@
+# SEAM Compositional Vocabulary Reference (CVPR 2026)
+
+helper_functions:
+  - "get_point_clouds(part_name: str) -> Geometry.Points"
+  - "centroid(point_cloud: Geometry.Points) -> Geometry.Point"
+  - "get_axis(point_cloud: Geometry.Points) -> Geometry.Vector"
+  - "get_binormal(point_cloud: Geometry.Points) -> Geometry.Vector"
+  - "get_plane(point_cloud: Geometry.Points) -> Geometry.Plane"
+
+elementary_cost_functions:
+  translation:
+    - "move_cost(obj_part_or_gripper: str, target_obj_part: str, relative_pos: np.ndarray(3,))"
+    - "push_cost(obj: str, direction: np.ndarray(3,), distance: float)"
+    - "pull_cost(obj: str, direction: np.ndarray(3,), distance: float)"
+  directional:
+    - "parallel_cost(vec_or_plane1: Geometry.Vector | Geometry.Plane, vec_or_plane2: Geometry.Vector | Geometry.Plane)"
+    - "perpendicular_cost(vec_or_plane1: Geometry.Vector | Geometry.Plane, vec_or_plane2: Geometry.Vector | Geometry.Plane)"
+    - "rotate_cost(obj: str, axis_part: str, angle: float)"
+    - "tilt_cost(obj: str, axis_part: str, angle: float)"
+  composite:
+    - "insert_cost(obj: str, hole: str)"
+    - "stack_cost(obj: str, base: str)"
+    - "pour_cost(source: str, target: str, tilt_angle: float)"
+  prismatic:
+    - "open_prismatic_cost(obj: str, distance: float)"
+    - "close_prismatic_cost(obj: str)"
+  gripper:
+    - "gripper_close_cost()"
+    - "gripper_open_cost()"
