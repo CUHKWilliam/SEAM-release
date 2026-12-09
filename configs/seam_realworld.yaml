@@ -1,0 +1,30 @@
+# SEAM real-world UR5 + RealSense configuration template
+# Replace environment variables before running on hardware.
+
+vlm:
+  model: "${SEAM_VLM_MODEL:-qwen2.5-vl-72b-instruct}"
+  base_url: "${SEAM_VLM_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}"
+  api_key_env: "SEAM_VLM_API_KEY"
+  temperature: 0.2
+  top_p: 0.5
+
+perception:
+  type: "SupportRetriever"
+  database_root: "./database"
+  max_retrieved_num: 5
+  matcher:
+    backbone: "swin"
+    feature_extractor_path: "./saved_pretrained/swin_base_patch4_window12_384_22kto1k.pth"
+    matcher_checkpoint_path: "./saved_pretrained/matcher_swin.pt"
+    img_size: 384
+    score_threshold: 0.25
+    erode: 6
+
+solver:
+  pos_bounds: [0.25, 0.25, 0.25]
+  rot_bounds: [1.2, 1.2, 1.2]
+  sampling_maxfun: 5000
+  minimizer_options:
+    maxiter: 500
+  constraint_weight: 600.0
+  delta_weight: 0.0

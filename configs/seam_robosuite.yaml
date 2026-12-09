@@ -1,0 +1,31 @@
+# SEAM RoboSuite / MuJoCo UR5e tabletop simulation configuration
+# Set SEAM_VLM_API_KEY (or OPENAI_API_KEY) when generating new stage programs online.
+
+vlm:
+  model: "${SEAM_VLM_MODEL:-gpt-4o}"
+  base_url: "${SEAM_VLM_BASE_URL:-https://api.openai.com/v1}"
+  api_key_env: "SEAM_VLM_API_KEY"
+  temperature: 0.2
+  top_p: 0.5
+
+solver:
+  pos_bounds: [0.48, 0.48, 0.45]
+  rot_bounds: [1.85, 1.85, 1.85]
+  sampling_maxfun: 5000
+  minimizer_options:
+    maxiter: 500
+  constraint_weight: 600.0
+  delta_weight: 0.0
+
+simulation:
+  robot: "UR5e"
+  control_freq: 20
+  horizon: 1200
+  camera: "agentview"
+  width: 640
+  height: 480
+  seed: 7
+  tasks:
+    - lid
+    - basket
+    - pour
