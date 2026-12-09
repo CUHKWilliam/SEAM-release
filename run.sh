@@ -38,7 +38,7 @@ run_demo() {
 run_sim() {
     local task="${1:-all}"
     if (( $# )); then shift; fi
-    exec "$root/reproduction/robosuite/run.sh" "$task" "$@"
+    exec bash "$root/reproduction/robosuite/run.sh" "$task" "$@"
 }
 
 mode="${1:-help}"
