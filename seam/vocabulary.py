@@ -1,0 +1,235 @@
+"""SEAM compositional cost vocabulary and primitive geometric constraints."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Callable
+
+import numpy as np
+
+from . import geometry as Geometry
+from .geometry import (
+    Plane,
+    Point,
+    Points,
+    Vector,
+    centroid,
+    get_axis,
+    get_binormal,
+    get_normal,
+    get_plane,
+    normalize,
+)
+
+
+def _as_vector_or_plane(value):
+    if isinstance(value, (Vector, Plane)):
+        return value
+    return Vector(np.asarray(value, dtype=np.float64))
+
+
+def parallel_cost(vec_or_plane1, vec_or_plane2) -> float:
+    """Cost encouraging two vectors/planes to be parallel (0 when perfectly parallel)."""
+    a = _as_vector_or_plane(vec_or_plane1)
+    b = _as_vector_or_plane(vec_or_plane2)
+    if isinstance(a, Plane) and isinstance(b, Plane):
+        return float(1.0 - np.abs(np.dot(a.normal, b.normal)))
+    if isinstance(a, Plane) and isinstance(b, Vector):
+        return float(np.abs(np.dot(a.normal, b.vector)))
+    if isinstance(a, Vector) and isinstance(b, Plane):
+        return float(np.abs(np.dot(a.vector, b.normal)))
+    return float(1.0 - np.abs(np.dot(a.vector, b.vector)))
+
+
+def perpendicular_cost(vec_or_plane1, vec_or_plane2) -> float:
+    """Cost encouraging two vectors/planes to be perpendicular (0 when orthogonal)."""
+    a = _as_vector_or_plane(vec_or_plane1)
+    b = _as_vector_or_plane(vec_or_plane2)
+    if isinstance(a, Plane) and isinstance(b, Plane):
+        return float(np.abs(np.dot(a.normal, b.normal)))
+    if isinstance(a, Plane) and isinstance(b, Vector):
+        return float(1.0 - np.abs(np.dot(a.normal, b.vector)))
+    if isinstance(a, Vector) and isinstance(b, Plane):
+        return float(1.0 - np.abs(np.dot(a.vector, b.normal)))
+    return float(np.abs(np.dot(a.vector, b.vector)))
+
+
+def above_cost(obj_pc, target_pc, height: float = 0.1) -> float:
+    """Cost placing `obj_pc` centroid `height` meters above `target_pc` centroid."""
+    dz = centroid(obj_pc).point[2] - centroid(target_pc).point[2] - height
+    return float(abs(dz))
+
+
+def aligned_cost(obj_pc, target_pc, axes: str = "xy") -> float:
+    """Cost aligning `obj_pc` and `target_pc` centroids along the requested axes."""
+    axis_map = {"x": 0, "y": 1, "z": 2}
+    idx = [axis_map[ch] for ch in axes.lower()]
+    diff = centroid(obj_pc).point[idx] - centroid(target_pc).point[idx]
+    return float(np.linalg.norm(diff))
+
+
+def near_cost(obj_pc, target_pc, threshold: float = 0.02) -> float:
+    """Cost keeping two part centroids within `threshold` meters."""
+    dist = float(np.linalg.norm(centroid(obj_pc).point - centroid(target_pc).point))
+    return float(max(0.0, dist - threshold))
+
+
+def attached_cost(obj_pc, target_pc) -> float:
+    """Minimum point-to-point distance between two part clouds."""
+    a = obj_pc.points if isinstance(obj_pc, Points) else np.asarray(obj_pc, dtype=np.float64)
+    b = target_pc.points if isinstance(target_pc, Points) else np.asarray(target_pc, dtype=np.float64)
+    a = a.reshape(-1, 3)
+    b = b.reshape(-1, 3)
+    dists = np.linalg.norm(a[:, None, :] - b[None, :, :], axis=-1)
+    return float(np.min(dists))
+
+
+def rotated_cost(obj_pc, axis_pc, angle_deg: float, prev_obj_pc=None) -> float:
+    """Cost rotating `obj_pc` by `angle_deg` degrees around the axis of `axis_pc`."""
+    curr = obj_pc.points if isinstance(obj_pc, Points) else np.asarray(obj_pc, dtype=np.float64)
+    axis_pts = axis_pc.points if isinstance(axis_pc, Points) else np.asarray(axis_pc, dtype=np.float64)
+    prev = curr if prev_obj_pc is None else (
+        prev_obj_pc.points if isinstance(prev_obj_pc, Points) else np.asarray(prev_obj_pc, dtype=np.float64)
+    )
+    axis_vec = get_axis(axis_pts).vector
+    origin = centroid(axis_pts).point
+    angle_rad = np.radians(angle_deg)
+    k_mat = np.array([
+        [0.0, -axis_vec[2], axis_vec[1]],
+        [axis_vec[2], 0.0, -axis_vec[0]],
+        [-axis_vec[1], axis_vec[0], 0.0],
+    ])
+    rot = np.eye(3) + np.sin(angle_rad) * k_mat + (1.0 - np.cos(angle_rad)) * (k_mat @ k_mat)
+    target = (prev - origin) @ rot.T + origin
+    return float(np.linalg.norm(curr - target, axis=-1).mean())
+
+
+def build_vocabulary_bindings(
+    get_point_cloud: Callable[[str, int], np.ndarray],
+    env=None,
+) -> dict[str, object]:
+    """Build the SEAM execution namespace bound to a scene point-cloud reader."""
+
+    def get_point_clouds(part_name: str) -> Points:
+        return Points(get_point_cloud(part_name, -1))
+
+    def move_cost(obj: str, target: str, relative_pos=(0.0, 0.0, 0.05)) -> float:
+        offset = np.asarray(relative_pos, dtype=np.float64)
+        obj_pc = get_point_cloud(obj, -1)
+        target_pc = get_point_cloud(target, -1)
+        return float(np.linalg.norm(centroid(obj_pc).point - (centroid(target_pc).point + offset)))
+
+    def tilt_cost(obj: str, axis_part: str, angle: float) -> float:
+        obj_pc = get_point_cloud(obj, -1)
+        prev_pc = get_point_cloud(obj, -2)
+        axis_pc = get_point_cloud(axis_part, -2)
+        return rotated_cost(obj_pc, axis_pc, angle, prev_obj_pc=prev_pc)
+
+    def rotate_cost(obj: str, axis_part: str, angle: float) -> float:
+        return tilt_cost(obj, axis_part, angle)
+
+    def insert_cost(obj: str, hole: str) -> float:
+        obj_pc = get_point_cloud(obj, -1)
+        hole_pc = get_point_cloud(hole, -1)
+        return (
+            aligned_cost(obj_pc, hole_pc, "xy")
+            + parallel_cost(get_axis(obj_pc), get_axis(hole_pc))
+            + near_cost(obj_pc, hole_pc, 0.02)
+            + attached_cost(obj_pc, hole_pc)
+        )
+
+    def stack_cost(obj: str, base: str) -> float:
+        obj_pc = get_point_cloud(obj, -1)
+        base_pc = get_point_cloud(base, -1)
+        return (
+            above_cost(obj_pc, base_pc, 0.05)
+            + aligned_cost(obj_pc, base_pc, "xy")
+            + parallel_cost(get_axis(obj_pc), get_axis(base_pc))
+        )
+
+    def pour_cost(source: str, target: str, tilt_angle: float = 45.0) -> float:
+        spout_pc = get_point_cloud(f"spout_of_{source}", -1)
+        opening_pc = get_point_cloud(f"opening_of_{target}", -1)
+        handle_pc = get_point_cloud(f"handle_of_{source}", -2)
+        source_pc = get_point_cloud(source, -1)
+        prev_source_pc = get_point_cloud(source, -2)
+        return (
+            above_cost(spout_pc, opening_pc, 0.2)
+            + aligned_cost(spout_pc, opening_pc, "xy")
+            + rotated_cost(source_pc, handle_pc, tilt_angle, prev_obj_pc=prev_source_pc)
+        )
+
+    def push_cost(obj: str, direction, distance: float) -> float:
+        obj_pc = get_point_cloud(obj, -1)
+        prev_pc = get_point_cloud(obj, -2)
+        gripper_pc = get_point_cloud("gripper", -1)
+        movement = centroid(obj_pc).point - centroid(prev_pc).point
+        dir_vec = normalize(np.asarray(direction, dtype=np.float64))
+        colinear = 1.0 - abs(float(np.dot(normalize(movement), dir_vec)))
+        dist_err = abs(float(np.linalg.norm(movement)) - float(distance))
+        return float(colinear * 5.0 + dist_err + attached_cost(gripper_pc, obj_pc))
+
+    def pull_cost(obj: str, direction, distance: float) -> float:
+        return push_cost(obj, -np.asarray(direction, dtype=np.float64), distance)
+
+    def open_prismatic_cost(obj: str, distance: float = 0.3) -> float:
+        obj_pc = get_point_cloud(obj, -1)
+        prev_pc = get_point_cloud(obj, -2)
+        movement = centroid(obj_pc).point - centroid(prev_pc).point
+        dir_vec = np.array([1.0, 0.0, 0.0])
+        colinear = 1.0 - abs(float(np.dot(normalize(movement), dir_vec)))
+        dist_err = abs(float(np.linalg.norm(movement)) - float(distance))
+        return float(colinear + dist_err)
+
+    def close_prismatic_cost(obj: str) -> float:
+        obj_pc = get_point_cloud(obj, -1)
+        initial_pc = get_point_cloud(obj, 0)
+        return float(np.linalg.norm(centroid(obj_pc).point - centroid(initial_pc).point))
+
+    def gripper_close_cost() -> float:
+        if env is not None:
+            env.grasp_state = 1
+        return 0.0
+
+    def gripper_open_cost() -> float:
+        if env is not None:
+            env.grasp_state = 0
+        return 0.0
+
+    return {
+        "np": np,
+        "Geometry": SimpleNamespace(Vector=Vector, Points=Points, Point=Point, Plane=Plane),
+        "Vector": Vector,
+        "Points": Points,
+        "Point": Point,
+        "Plane": Plane,
+        "get_point_cloud": get_point_cloud,
+        "get_point_clouds": get_point_clouds,
+        "centroid": centroid,
+        "get_axis": get_axis,
+        "get_binormal": get_binormal,
+        "get_plane": get_plane,
+        "get_normal": get_normal,
+        "normalize": normalize,
+        "move_cost": move_cost,
+        "parallel_cost": parallel_cost,
+        "perpendicular_cost": perpendicular_cost,
+        "above_cost": above_cost,
+        "aligned_cost": aligned_cost,
+        "near_cost": near_cost,
+        "attached_cost": attached_cost,
+        "rotated_cost": rotated_cost,
+        "rotate_cost": rotate_cost,
+        "tilt_cost": tilt_cost,
+        "insert_cost": insert_cost,
+        "stack_cost": stack_cost,
+        "pour_cost": pour_cost,
+        "push_cost": push_cost,
+        "pull_cost": pull_cost,
+        "open_prismatic_cost": open_prismatic_cost,
+        "close_prismatic_cost": close_prismatic_cost,
+        "gripper_close_cost": gripper_close_cost,
+        "gripper_open_cost": gripper_open_cost,
+        "close_gripper_cost": gripper_close_cost,
+        "open_gripper_cost": gripper_open_cost,
+    }
