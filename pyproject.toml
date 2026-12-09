@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "seam-manip"
+version = "1.0.0"
+description = "SEAM: Rethinking Intermediate Representation for VLM-based Robot Manipulation (CVPR 2026)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+vlm = [
+    "openai>=1.0",
+    "opencv-python>=4.8",
+    "pillow>=10.0",
+]
+perception = [
+    "torch>=2.1",
+    "torchvision>=0.16",
+    "opencv-python>=4.8",
+    "pillow>=10.0",
+]
+sim = [
+    "mujoco>=3.1,<3.3",
+    "robosuite>=1.5",
+    "opencv-python>=4.8",
+]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["seam*"]

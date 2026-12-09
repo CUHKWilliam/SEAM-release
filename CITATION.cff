@@ -1,0 +1,49 @@
+cff-version: 1.2.0
+message: Cite the paper when using the SEAM codebase or interactive studio.
+title: "SEAM: Rethinking Intermediate Representation for VLM-based Robot Manipulation"
+authors:
+  - family-names: Tang
+    given-names: Weiliang
+  - family-names: Gao
+    given-names: Jialin
+  - family-names: Pan
+    given-names: Jia-Hui
+  - family-names: Wang
+    given-names: Gang
+  - family-names: Li
+    given-names: Li Erran
+  - family-names: Liu
+    given-names: Yun-Hui
+  - family-names: Ding
+    given-names: Mingyu
+  - family-names: Heng
+    given-names: Pheng-Ann
+  - family-names: Fu
+    given-names: Chi-Wing
+url: https://cuhkwilliam.github.io/seam/
+repository-code: https://github.com/CUHKWilliam/SEAM-release
+preferred-citation:
+  type: conference-paper
+  title: "Rethinking Intermediate Representation for VLM-based Robot Manipulation"
+  authors:
+    - family-names: Tang
+      given-names: Weiliang
+    - family-names: Gao
+      given-names: Jialin
+    - family-names: Pan
+      given-names: Jia-Hui
+    - family-names: Wang
+      given-names: Gang
+    - family-names: Li
+      given-names: Li Erran
+    - family-names: Liu
+      given-names: Yun-Hui
+    - family-names: Ding
+      given-names: Mingyu
+    - family-names: Heng
+      given-names: Pheng-Ann
+    - family-names: Fu
+      given-names: Chi-Wing
+  collection-title: "Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)"
+  year: 2026
+  url: https://arxiv.org/abs/2511.19315
