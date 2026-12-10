@@ -15,7 +15,8 @@ elementary_cost_functions:
   directional:
     - "parallel_cost(vec_or_plane1: Geometry.Vector | Geometry.Plane, vec_or_plane2: Geometry.Vector | Geometry.Plane)"
     - "perpendicular_cost(vec_or_plane1: Geometry.Vector | Geometry.Plane, vec_or_plane2: Geometry.Vector | Geometry.Plane)"
-    - "rotate_cost(obj: str, axis_part: str, angle: float)"
+    # get_axis(reference_cloud) anchors the axis at its centroid.
+    - "rotate_cost(obj: str, axis_part: Geometry.Vector, angle: float)"
     - "tilt_cost(obj: str, axis_part: str, angle: float)"
   composite:
     - "insert_cost(obj: str, hole: str)"
