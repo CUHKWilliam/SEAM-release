@@ -33,6 +33,19 @@ class TestGeometryAndVocabulary(unittest.TestCase):
         self.assertGreater(abs(plane_n[2]), 0.98)
         self.assertEqual(centroid(pts).point.shape, (3,))
 
+    def test_rotate_cost_with_reference_axis(self):
+        spout = np.array([[3.0, 2.0, -1.0], [3.0, 2.0, 1.0]])
+        reference = np.array([[4.0, 2.0, 0.0], [4.0, 2.0, 1.0]])
+        current = np.array([[3.0, 3.0, 0.0], [3.0, 3.0, 1.0]])
+        clouds = {("spout", -2): spout, ("body", -2): reference, ("body", -1): current}
+        bindings = build_vocabulary_bindings(lambda part, frame: clouds[part, frame])
+        axis = bindings["get_axis"](bindings["get_point_cloud"]("spout", -2))
+        np.testing.assert_array_equal(axis.origin.point, [3.0, 2.0, 0.0])
+        cost = bindings["rotate_cost"]("body", axis, -90.0)
+        self.assertLess(cost, 3e-6)
+        self.assertEqual(cost, bindings["rotate_cost"]("body", "spout", -90.0))
+        self.assertEqual(cost, bindings["tilt_cost"]("body", "spout", -90.0))
+
     def test_move_and_gripper_costs(self):
         clouds = {
             "gripper": np.array([[0.0, 0.0, 0.1]]),
