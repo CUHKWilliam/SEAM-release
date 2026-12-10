@@ -364,7 +364,10 @@ class RolloutRecorder:
         )
         if tilt is not None:
             semantic["rotation"] = tilt
-            executed_program += f"\ncost += rotate_cost({source_name!r}, 'scene Y axis', {tilt['angle_deg']})"
+            executed_program += (
+                f"\ncost += rotate_cost({source_name!r}, Vector({tilt['axis']!r}), "
+                f"{tilt['angle_deg']})"
+            )
         if gripper is not None:
             executed_program += "\n" + ("gripper_close_cost()" if gripper > 0 else "gripper_open_cost()")
 
