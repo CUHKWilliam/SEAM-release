@@ -85,14 +85,18 @@ def attached_cost(obj_pc, target_pc) -> float:
 
 
 def rotated_cost(obj_pc, axis_pc, angle_deg: float, prev_obj_pc=None) -> float:
-    """Cost rotating `obj_pc` by `angle_deg` degrees around the axis of `axis_pc`."""
+    """Score rotation around a point cloud principal axis or a direction vector."""
     curr = obj_pc.points if isinstance(obj_pc, Points) else np.asarray(obj_pc, dtype=np.float64)
-    axis_pts = axis_pc.points if isinstance(axis_pc, Points) else np.asarray(axis_pc, dtype=np.float64)
     prev = curr if prev_obj_pc is None else (
         prev_obj_pc.points if isinstance(prev_obj_pc, Points) else np.asarray(prev_obj_pc, dtype=np.float64)
     )
-    axis_vec = get_axis(axis_pts).vector
-    origin = centroid(axis_pts).point
+    axis = axis_pc if isinstance(axis_pc, Vector) else get_axis(axis_pc)
+    if axis.origin is None:
+        axis_vec = normalize(axis.vector)
+        origin = centroid(prev).point
+    else:
+        axis_vec = axis.vector
+        origin = axis.origin.point
     angle_rad = np.radians(angle_deg)
     k_mat = np.array([
         [0.0, -axis_vec[2], axis_vec[1]],
@@ -125,8 +129,16 @@ def build_vocabulary_bindings(
         axis_pc = get_point_cloud(axis_part, -2)
         return rotated_cost(obj_pc, axis_pc, angle, prev_obj_pc=prev_pc)
 
-    def rotate_cost(obj: str, axis_part: str, angle: float) -> float:
-        return tilt_cost(obj, axis_part, angle)
+    def rotate_cost(obj: str, axis_part: Vector, angle: float) -> float:
+        """Score rotation in degrees from the reference pose around a Vector axis."""
+        if isinstance(axis_part, str):
+            # Keep programs generated before the vector interface executable.
+            return tilt_cost(obj, axis_part, angle)
+        if not isinstance(axis_part, Vector):
+            raise TypeError("rotate_cost expects a Vector, such as the result of get_axis()")
+        obj_pc = get_point_cloud(obj, -1)
+        prev_pc = get_point_cloud(obj, -2)
+        return rotated_cost(obj_pc, axis_part, angle, prev_obj_pc=prev_pc)
 
     def insert_cost(obj: str, hole: str) -> float:
         obj_pc = get_point_cloud(obj, -1)

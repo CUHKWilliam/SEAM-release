@@ -6,14 +6,15 @@ import numpy as np
 
 
 class Vector:
-    """3D direction vector."""
+    """3D direction vector with an optional point anchoring its axis."""
 
-    def __init__(self, vec_or_x, y=None, z=None):
+    def __init__(self, vec_or_x, y=None, z=None, *, origin: Point | None = None):
         if y is None:
             arr = np.asarray(vec_or_x, dtype=np.float64)
         else:
             arr = np.asarray([vec_or_x, y, z], dtype=np.float64)
         self.vector = arr.reshape(-1)
+        self.origin = origin
 
 
 class Points:
@@ -86,12 +87,12 @@ def centroid(pc) -> Point:
 
 
 def get_axis(pc) -> Vector:
-    """Return the principal axis (largest-variance eigenvector) of a point cloud."""
+    """Return the principal axis, anchored at the point cloud centroid."""
     arr = _as_points_array(pc)
     cov = np.cov(arr.T)
     eigvals, eigvecs = np.linalg.eigh(cov)
     axis = eigvecs[:, int(np.argmax(np.abs(eigvals)))]
-    return Vector(_canonical_unit(axis))
+    return Vector(_canonical_unit(axis), origin=centroid(arr))
 
 
 def get_binormal(pc) -> Vector:
