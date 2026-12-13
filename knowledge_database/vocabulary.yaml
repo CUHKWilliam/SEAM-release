@@ -1,6 +1,9 @@
 # SEAM Compositional Vocabulary Reference (CVPR 2026)
 
 helper_functions:
+  - "get_pc(part_name: str, timestamp: int) -> ndarray"
+  - "get_centroid(point_cloud) -> Geometry.Point"
+  - "get_gripper_pos() -> Geometry.Point"
   - "get_point_clouds(part_name: str) -> Geometry.Points"
   - "centroid(point_cloud: Geometry.Points) -> Geometry.Point"
   - "get_axis(point_cloud: Geometry.Points) -> Geometry.Vector"
@@ -9,6 +12,7 @@ helper_functions:
 
 elementary_cost_functions:
   translation:
+    - "move_cost(obj: Geometry.Point, target: Geometry.Point)"
     - "move_cost(obj_part_or_gripper: str, target_obj_part: str, relative_pos: np.ndarray(3,))"
     - "push_cost(obj: str, direction: np.ndarray(3,), distance: float)"
     - "pull_cost(obj: str, direction: np.ndarray(3,), distance: float)"
