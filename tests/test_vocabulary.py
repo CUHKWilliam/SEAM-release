@@ -46,6 +46,32 @@ class TestGeometryAndVocabulary(unittest.TestCase):
         self.assertEqual(cost, bindings["rotate_cost"]("body", "spout", -90.0))
         self.assertEqual(cost, bindings["tilt_cost"]("body", "spout", -90.0))
 
+    def test_typed_motion_and_legacy_clearance(self):
+        points = {"gripper": [[0, 0, 0.1], [0.08, 0, 0.1]], "rim": [[0, 0, 0]]}
+        api = build_vocabulary_bindings(lambda name, t: points[name])
+        rim = api["get_centroid"](api["get_pc"]("rim", -1))
+        self.assertEqual(api["move_cost"](rim, rim), 0)
+        self.assertEqual(api["move_cost"](api["get_gripper_pos"](), rim + Vector(0, 0, 0.1)), 0)
+        self.assertAlmostEqual(api["move_cost"]("rim", "rim"), 0.05)
+        with self.assertRaises(TypeError):
+            api["move_cost"](rim, "rim")
+        with self.assertRaises(ValueError):
+            api["move_cost"](rim, rim, [0, np.nan, 0])
+
+    def test_absolute_pour_reference(self):
+        def rotated(angle):
+            radians = np.radians(angle)
+            return np.array([[np.cos(radians), np.sin(radians), 0.0]])
+
+        poses = [rotated(0), rotated(40), rotated(80)]
+        api = build_vocabulary_bindings(lambda name, t: poses[t], rotation_reference=0)
+        axis = get_axis([[0, 0, -1], [0, 0, 1]])
+        self.assertLess(api["rotate_cost"]("body", axis, -80), 3e-6)
+        with self.assertRaises(ValueError):
+            api["rotate_cost"]("body", Vector(0, 0, 0), -80)
+        with self.assertRaises(ValueError):
+            get_axis([[1, 1, 1], [1, 1, 1]])
+
     def test_move_and_gripper_costs(self):
         clouds = {
             "gripper": np.array([[0.0, 0.0, 0.1]]),

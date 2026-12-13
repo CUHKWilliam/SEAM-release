@@ -15,6 +15,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestSolver(unittest.TestCase):
+    def test_failed_stage_does_not_change_history(self):
+        env = SimpleNamespace(part_to_pts_dict=[{"part": np.zeros((1, 3))}], moving_part_names={"part"})
+        pipeline = SEAMPipeline({"sampling_maxfun": 8})
+        pose = [0, 0, 0, 0, 0, 0, 1]
+        for value in ("np.nan", "np.inf", "-np.inf"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                pipeline.solve_stage_program(pose, env, value, is_expression=True)
+            self.assertEqual(len(env.part_to_pts_dict), 1)
+
     def test_gripper_frame_solver_converges(self):
         trace = []
         solve = build_gripper_frame_solver(record=trace)
