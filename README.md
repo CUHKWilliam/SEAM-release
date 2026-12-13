@@ -16,7 +16,7 @@ SEAM is the direct follow-up to **[GeoManip](https://github.com/CUHKWilliam/GeoM
 
 - **Shared foundation**: Both frameworks formulate robot manipulation as geometric constraints over 3D object parts and solve for robot poses by numerical optimization.
 - **What SEAM changes**: Instead of generating raw low-level keypoint Python code from scratch per task, SEAM introduces a **compositional intermediate representation** (typed geometry helpers + elementary cost functions) and **retrieval-augmented part grounding** (matching named part phrases against a support database).
-- This repository follows the same modular structure, one-command runner (`./run.sh`), and simulation-verification workflow as [GeoManip-release](https://github.com/CUHKWilliam/GeoManip-release).
+- This repository follows the same modular structure, one-command runner (`bash run.sh`), and simulation-verification workflow as [GeoManip-release](https://github.com/CUHKWilliam/GeoManip-release).
 
 ---
 
@@ -38,8 +38,55 @@ pip install -e ".[dev]"
 Run the unit tests and numerical solver checks immediately (no simulator or API key required):
 
 ```bash
-./run.sh check
+bash run.sh check
 ```
+
+### Compose a stage
+
+Use two points for a distance cost. Apply offsets in meters with a `Vector`. A pair of
+part names still accepts the historical 5 cm default clearance. Two explicit points
+default to zero clearance.
+
+```python
+from seam.pipeline import SEAMPipeline
+
+# The environment provides world-frame point clouds and the names moving with the tool.
+pipeline = SEAMPipeline()
+expression = """(
+    move_cost(
+        get_centroid(get_pc('lid center', -1)),
+        get_centroid(get_pc('teapot opening', -1)) + Vector(0, 0, 0.012),
+    )
+)"""
+# Run in a scene with these part names and a measured [x, y, z, qx, qy, qz, qw] pose.
+result = pipeline.solve_stage_program(pose, env, expression, is_expression=True)
+```
+
+Use `get_gripper_pos()` for the tool center. A wrist-frame cloud stores its origin
+first. In a candidate evaluation, `-1` selects the candidate and `-2` the stage
+input. For a sequence with absolute angles, save the history index just before
+tilting and reuse it for both the axis and the rotating body.
+
+```python
+tilt_start = len(env.part_to_pts_dict) - 1
+for angle in (-40, -80):
+    expression = f"rotate_cost('cup body', get_axis(get_pc('cup spout', rotation_reference)), {angle})"
+    result = pipeline.solve_stage_program(
+        pose, env, expression, is_expression=True, rotation_reference=tilt_start,
+    )
+    pose = result.goal_pose
+```
+
+`get_axis` anchors the direction at the cloud centroid. A direction supplied
+without an origin rotates around the reference object's centroid. Angles are
+in degrees. Execute gripper actions once after reaching the solved pose.
+Stage programs and expressions execute Python and require trusted inputs.
+
+The [Studio](https://cuhkwilliam.github.io/seam/#studio) shows the semantic
+program alongside a live tabletop pose solve. Its adapter uses captured part
+anchors and signed wrist-frame alignment. MuJoCo execution is recorded.
+The cached point-cloud regression in `tests/test_solver.py` exercises the
+full scene program path.
 
 ### 2. VLM constraint generation (optional)
 
@@ -80,11 +127,11 @@ Run commands from the repository root:
 
 | Command | Result |
 | --- | --- |
-| `./run.sh check` | Run unit tests covering SEAM geometry, cost vocabulary, RAG retrieval, and `NextGoalSolver` on cached stages. |
-| `./run.sh sim all --no-video` | Verify all three UR5e tabletop tasks (`lid`, `basket`, `pour`) headlessly in MuJoCo / RoboSuite. |
-| `MUJOCO_GL=osmesa ./run.sh sim all` | Run all three UR5e tasks and record RGB videos, MuJoCo part masks, and 3D `motion.json` traces. |
-| `./run.sh sim pour --no-video` | Verify a single task (`lid`, `basket`, or `pour`). |
-| `./run.sh demo` | Serve the local SEAM interactive studio if `demo/` is populated, or use the [hosted studio](https://cuhkwilliam.github.io/seam/#studio). |
+| `bash run.sh check` | Run unit tests covering SEAM geometry, cost vocabulary, RAG retrieval, and `NextGoalSolver` on cached stages. |
+| `bash run.sh sim all --no-video` | Verify all three UR5e tabletop tasks (`lid`, `basket`, `pour`) headlessly in MuJoCo / RoboSuite. |
+| `MUJOCO_GL=osmesa bash run.sh sim all` | Run all three UR5e tasks and record RGB videos, MuJoCo part masks, and 3D `motion.json` traces. |
+| `bash run.sh sim pour --no-video` | Verify a single task (`lid`, `basket`, or `pour`). |
+| `bash run.sh demo` | Serve the local SEAM interactive studio if `demo/` is populated, or use the [hosted studio](https://cuhkwilliam.github.io/seam/#studio). |
 
 ---
 
