@@ -51,7 +51,16 @@ class NextGoalSolver:
         goal_constraints : list[Callable[[], float]]
             Zero-argument constraint callables evaluated against `env.part_to_pts_dict`.
         """
-        valid_constraints = [fn for fn in goal_constraints if fn() != np.inf]
+        valid_constraints = []
+        for constraint in goal_constraints:
+            initial = float(constraint())
+            if initial == np.inf:  # Existing programs use +inf to disable an inapplicable term.
+                continue
+            if not np.isfinite(initial):
+                raise ValueError("Non-finite constraint at the initial pose")
+            valid_constraints.append(constraint)
+        if not valid_constraints:
+            raise ValueError("No active constraints for this stage")
 
         ee_pose = np.asarray(ee_pose, dtype=np.float64)
         ee_pose_homo = pose2mat((ee_pose[:3], ee_pose[3:]))
@@ -103,7 +112,7 @@ class NextGoalSolver:
                     for constraint in valid_constraints:
                         violation = float(constraint())
                         if not np.isfinite(violation):
-                            violation = 0.0
+                            return np.inf
                         subgoal_cost += float(np.clip(violation, 0.0, 20000.0))
                     cost += weight * subgoal_cost
                 finally:
@@ -128,6 +137,8 @@ class NextGoalSolver:
         )
         solve_seconds = time.perf_counter() - start_time
 
+        if not np.isfinite(best_state["cost"]):
+            raise ValueError("No finite candidate for this stage")
         best_euler = best_state["pose_euler"]
         goal_pose = np.concatenate([best_euler[:3], euler2quat(best_euler[3:])])
         self.last_opt_result = copy.deepcopy(opt_result)

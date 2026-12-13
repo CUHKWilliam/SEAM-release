@@ -31,6 +31,14 @@ class Point:
         self.point = np.asarray(pt, dtype=np.float64).reshape(-1)
 
 
+    def __add__(self, offset: Vector) -> Point:
+        if not isinstance(offset, Vector):
+            return NotImplemented
+        if self.point.shape != (3,) or offset.vector.shape != (3,):
+            raise ValueError("Point translation requires a 3D point and vector")
+        return Point(self.point + offset.vector)
+
+
 class Plane:
     """3D plane represented by its unit normal vector."""
 
@@ -89,8 +97,12 @@ def centroid(pc) -> Point:
 def get_axis(pc) -> Vector:
     """Return the principal axis, anchored at the point cloud centroid."""
     arr = _as_points_array(pc)
+    if arr.ndim != 2 or arr.shape[1] != 3 or len(arr) < 2 or not np.isfinite(arr).all():
+        raise ValueError("get_axis needs at least two finite 3D points")
     cov = np.cov(arr.T)
     eigvals, eigvecs = np.linalg.eigh(cov)
+    if eigvals[-1] <= 0:
+        raise ValueError("Coincident points do not define a rotation axis")
     axis = eigvecs[:, int(np.argmax(np.abs(eigvals)))]
     return Vector(_canonical_unit(axis), origin=centroid(arr))
 

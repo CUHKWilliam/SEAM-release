@@ -37,6 +37,7 @@ class SEAMPipeline:
         *,
         is_expression: bool = False,
         seed: int = 7,
+        rotation_reference: int = -2,
     ) -> StageResult:
         """Solve one stage given either a `stage_*` Python program or a single cost expression."""
         start = np.asarray(ee_pose, dtype=np.float64)
@@ -44,7 +45,12 @@ class SEAMPipeline:
         def get_point_cloud(name: str, timestamp: int = -1) -> np.ndarray:
             return read_part_cloud(env, name, timestamp)
 
-        bindings = build_vocabulary_bindings(get_point_cloud, env=env)
+        if rotation_reference != -2 and not 0 <= rotation_reference < len(env.part_to_pts_dict):
+            raise ValueError("Use -2 or an existing absolute history index for rotation_reference")
+        bindings = build_vocabulary_bindings(
+            get_point_cloud, env=env, rotation_reference=rotation_reference
+        )
+        bindings["rotation_reference"] = rotation_reference
         if is_expression:
             constraints = [compile_cost_expression(program_source, bindings)]
         else:
@@ -67,7 +73,13 @@ class SEAMPipeline:
             for name, pts in env.part_to_pts_dict[-1].items()
         }
         env.part_to_pts_dict.append(updated_clouds)
-        residuals = [float(fn()) for fn in constraints]
+        try:
+            residuals = [float(fn()) for fn in constraints]
+            if not np.isfinite(residuals).all():
+                raise ValueError("Non-finite residual at the solved pose")
+        except Exception:
+            env.part_to_pts_dict.pop()
+            raise
         return StageResult(
             goal_pose=goal_pose,
             residuals=residuals,

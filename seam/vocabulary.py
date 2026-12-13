@@ -7,7 +7,6 @@ from typing import Callable
 
 import numpy as np
 
-from . import geometry as Geometry
 from .geometry import (
     Plane,
     Point,
@@ -91,6 +90,10 @@ def rotated_cost(obj_pc, axis_pc, angle_deg: float, prev_obj_pc=None) -> float:
         prev_obj_pc.points if isinstance(prev_obj_pc, Points) else np.asarray(prev_obj_pc, dtype=np.float64)
     )
     axis = axis_pc if isinstance(axis_pc, Vector) else get_axis(axis_pc)
+    if axis.vector.shape != (3,) or not np.isfinite(axis.vector).all() or np.linalg.norm(axis.vector) < 1e-12:
+        raise ValueError("Rotation requires a finite, nonzero 3D axis")
+    if not np.isfinite(angle_deg):
+        raise ValueError("Rotation angle must be finite")
     if axis.origin is None:
         axis_vec = normalize(axis.vector)
         origin = centroid(prev).point
@@ -111,17 +114,39 @@ def rotated_cost(obj_pc, axis_pc, angle_deg: float, prev_obj_pc=None) -> float:
 def build_vocabulary_bindings(
     get_point_cloud: Callable[[str, int], np.ndarray],
     env=None,
+    *,
+    rotation_reference: int = -2,
 ) -> dict[str, object]:
     """Build the SEAM execution namespace bound to a scene point-cloud reader."""
 
     def get_point_clouds(part_name: str) -> Points:
         return Points(get_point_cloud(part_name, -1))
 
-    def move_cost(obj: str, target: str, relative_pos=(0.0, 0.0, 0.05)) -> float:
-        offset = np.asarray(relative_pos, dtype=np.float64)
-        obj_pc = get_point_cloud(obj, -1)
-        target_pc = get_point_cloud(target, -1)
-        return float(np.linalg.norm(centroid(obj_pc).point - (centroid(target_pc).point + offset)))
+    def get_gripper_pos() -> Point:
+        """The first gripper anchor is the tool center in a wrist-frame scene."""
+        points = get_point_cloud("gripper", -1)
+        return Point(np.asarray(points).reshape(-1, 3)[0])
+
+    def move_cost(
+        obj: Point | str,
+        target: Point | str,
+        relative_pos=None,
+    ) -> float:
+        """Compare points directly, retaining the 5 cm default for legacy name pairs."""
+        if isinstance(obj, str) and isinstance(target, str):
+            source = centroid(get_point_cloud(obj, -1))
+            destination = centroid(get_point_cloud(target, -1))
+            if relative_pos is None:
+                relative_pos = (0.0, 0.0, 0.05)
+        elif isinstance(obj, Point) and isinstance(target, Point):
+            source, destination = obj, target
+        else:
+            raise TypeError("move_cost requires two Point values or two part names")
+        offset = np.zeros(3) if relative_pos is None else np.asarray(relative_pos, dtype=float)
+        for value in (source.point, destination.point, offset):
+            if value.shape != (3,) or not np.isfinite(value).all():
+                raise ValueError("move_cost expects finite 3D positions and offsets")
+        return float(np.linalg.norm(source.point - (destination.point + offset)))
 
     def tilt_cost(obj: str, axis_part: str, angle: float) -> float:
         obj_pc = get_point_cloud(obj, -1)
@@ -137,7 +162,7 @@ def build_vocabulary_bindings(
         if not isinstance(axis_part, Vector):
             raise TypeError("rotate_cost expects a Vector, such as the result of get_axis()")
         obj_pc = get_point_cloud(obj, -1)
-        prev_pc = get_point_cloud(obj, -2)
+        prev_pc = get_point_cloud(obj, rotation_reference)
         return rotated_cost(obj_pc, axis_part, angle, prev_obj_pc=prev_pc)
 
     def insert_cost(obj: str, hole: str) -> float:
@@ -215,6 +240,9 @@ def build_vocabulary_bindings(
         "Points": Points,
         "Point": Point,
         "Plane": Plane,
+        "get_pc": get_point_cloud,
+        "get_centroid": centroid,
+        "get_gripper_pos": get_gripper_pos,
         "get_point_cloud": get_point_cloud,
         "get_point_clouds": get_point_clouds,
         "centroid": centroid,
